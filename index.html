@@ -11,7 +11,7 @@
   body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
        background:#0f1115;color:#e8eaed;font:15px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;padding:24px}
   .gate{width:100%;max-width:300px;text-align:center}
-  h1{font-size:15px;font-weight:600;margin:0 0 14px;color:#9aa0a6;letter-spacing:.08em}
+  h1{font-size:14px;font-weight:600;margin:0 0 14px;color:#9aa0a6;letter-spacing:.14em}
   input{width:100%;padding:13px;border-radius:10px;border:1px solid #2b313a;background:#181b21;
         color:#e8eaed;font-size:17px;text-align:center;letter-spacing:.3em}
   input:focus{outline:none;border-color:#6ea8fe}
@@ -25,41 +25,47 @@
 <body>
 <div class="gate" id="gate">
   <h1>PASSWORD</h1>
-  <input id="pw" type="password" inputmode="numeric" autocomplete="off" autofocus>
+  <input id="pw" type="password" inputmode="numeric" autocomplete="off">
   <button id="go">열기</button>
   <div id="msg"></div>
 </div>
 <div id="view"><img id="pic" alt=""></div>
 <script>
-var DATA = "__DATA__";
-var enc = new TextEncoder();
-function b64(s){
+function say(t){ document.getElementById('msg').textContent = t; }
+function fromB64(s){
   var bin = atob(s), u = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return u;
 }
 async function unlock(){
+  if (!window.crypto || !crypto.subtle) { say('이 브라우저에서 암호화 기능이 꺼져 있어. https 주소인지 확인해줘.'); return; }
   var pw = document.getElementById('pw').value;
-  var msg = document.getElementById('msg');
   if (!pw) return;
-  msg.textContent = '...';
-  try{
-    var p = DATA.split('.');
-    var mime = atob(p[0]), salt = b64(p[1]), iv = b64(p[2]), ct = b64(p[3]);
-    var base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  say('...');
+  var res;
+  try { res = await fetch('d.txt', {cache: 'no-store'}); }
+  catch (e) { say('d.txt 를 못 불러왔어. 같은 폴더에 올라가 있는지 확인해줘.'); return; }
+  if (!res.ok) { say('d.txt 를 못 불러왔어 (HTTP ' + res.status + ').'); return; }
+  var p = (await res.text()).trim().split('.');
+  if (p.length !== 4) { say('데이터가 깨졌어. d.txt 를 다시 올려줘.'); return; }
+  var mime, salt, iv, ct;
+  try {
+    mime = atob(p[0]); salt = fromB64(p[1]); iv = fromB64(p[2]); ct = fromB64(p[3]);
+  } catch (e) { say('데이터 디코딩 실패. d.txt 를 다시 올려줘.'); return; }
+  var pt;
+  try {
+    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
     var key = await crypto.subtle.deriveKey(
       {name:'PBKDF2', salt:salt, iterations:200000, hash:'SHA-256'},
       base, {name:'AES-GCM', length:256}, false, ['decrypt']);
-    var pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:iv}, key, ct);
-    document.getElementById('pic').src = URL.createObjectURL(new Blob([pt], {type:mime}));
-    document.getElementById('gate').style.display = 'none';
-    document.getElementById('view').style.display = 'block';
-  }catch(e){ msg.textContent = '비밀번호가 틀렸어요'; }
+    pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:iv}, key, ct);
+  } catch (e) { say('비밀번호가 틀렸어요.'); return; }
+  document.getElementById('pic').src = URL.createObjectURL(new Blob([pt], {type: mime}));
+  document.getElementById('gate').style.display = 'none';
+  document.getElementById('view').style.display = 'block';
 }
 document.getElementById('go').addEventListener('click', unlock);
-document.getElementById('pw').addEventListener('keydown', function(e){
-  if (e.key === 'Enter') unlock();
-});
+document.getElementById('pw').addEventListener('keydown', function(e){ if (e.key === 'Enter') unlock(); });
 </script>
 </body>
 </html>
