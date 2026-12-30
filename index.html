@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0f1115">
+<title>비밀 페이지</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+       background:#0f1115;color:#e8eaed;font:15px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;padding:24px}
+  .gate{width:100%;max-width:300px;text-align:center}
+  h1{font-size:15px;font-weight:600;margin:0 0 14px;color:#9aa0a6;letter-spacing:.08em}
+  input{width:100%;padding:13px;border-radius:10px;border:1px solid #2b313a;background:#181b21;
+        color:#e8eaed;font-size:17px;text-align:center;letter-spacing:.3em}
+  input:focus{outline:none;border-color:#6ea8fe}
+  button{margin-top:10px;width:100%;padding:13px;border:0;border-radius:10px;background:#6ea8fe;
+         color:#08101f;font-weight:700;font-size:15px;cursor:pointer}
+  #msg{font-size:13px;color:#9aa0a6;min-height:20px;margin-top:10px}
+  #view{display:none;width:100%;max-width:760px;text-align:center}
+  img{max-width:100%;height:auto;border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <h1>PASSWORD</h1>
+  <input id="pw" type="password" inputmode="numeric" autocomplete="off" autofocus>
+  <button id="go">열기</button>
+  <div id="msg"></div>
+</div>
+<div id="view"><img id="pic" alt=""></div>
+<script>
+var DATA = "__DATA__";
+var enc = new TextEncoder();
+function b64(s){
+  var bin = atob(s), u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+async function unlock(){
+  var pw = document.getElementById('pw').value;
+  var msg = document.getElementById('msg');
+  if (!pw) return;
+  msg.textContent = '...';
+  try{
+    var p = DATA.split('.');
+    var mime = atob(p[0]), salt = b64(p[1]), iv = b64(p[2]), ct = b64(p[3]);
+    var base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey(
+      {name:'PBKDF2', salt:salt, iterations:200000, hash:'SHA-256'},
+      base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    var pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:iv}, key, ct);
+    document.getElementById('pic').src = URL.createObjectURL(new Blob([pt], {type:mime}));
+    document.getElementById('gate').style.display = 'none';
+    document.getElementById('view').style.display = 'block';
+  }catch(e){ msg.textContent = '비밀번호가 틀렸어요'; }
+}
+document.getElementById('go').addEventListener('click', unlock);
+document.getElementById('pw').addEventListener('keydown', function(e){
+  if (e.key === 'Enter') unlock();
+});
+</script>
+</body>
+</html>
